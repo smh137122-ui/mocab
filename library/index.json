@@ -1,0 +1,31 @@
+{
+ "courses": [
+  {
+   "id": "viu-elementary",
+   "name": "Vocab in Use · Elementary",
+   "file": "viu-elementary.json",
+   "color": "pink",
+   "units": 60,
+   "words": 1782,
+   "desc": "English Vocabulary in Use Elementary · A1–A2"
+  },
+  {
+   "id": "viu-pre-intermediate",
+   "name": "Vocab in Use · Pre-int & Intermediate",
+   "file": "viu-pre-intermediate.json",
+   "color": "violet",
+   "units": 100,
+   "words": 2937,
+   "desc": "English Vocabulary in Use Pre-intermediate & Intermediate · A2–B1"
+  },
+  {
+   "id": "viu-upper-intermediate",
+   "name": "Vocab in Use · Upper-intermediate",
+   "file": "viu-upper-intermediate.json",
+   "color": "cyan",
+   "units": 100,
+   "words": 3734,
+   "desc": "English Vocabulary in Use Upper-intermediate · B2"
+  }
+ ]
+}

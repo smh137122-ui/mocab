@@ -1125,7 +1125,7 @@
       ['look forward to', 'مشتاقانه منتظرِ چیزی بودن', 'to feel happy about something that will happen', 'I’m looking forward to the weekend.'],
     ];
     for (const r of rows) makeWord({ word: r[0], meaning: r[1], def: r[2], example: r[3], course: MY, lesson: L });
-    saveNow(); render(); toast('Sample lesson added. Tap the big button to start.');
+    saveNow(); queueSync(500); render(); toast('Sample lesson added. Tap the big button to start.');
   }
 
   // ======================================================================

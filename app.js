@@ -84,7 +84,7 @@
     updated: 0,
   };
   const freshProfile = () => JSON.parse(JSON.stringify(DEFAULT_PROFILE));
-  const S = { words: {}, profile: freshProfile(), sync: { url: '', secret: '', srv: 0, pushedAt: 0, lastOk: 0, err: '' }, cloud: { uid: '', pushedAt: 0 } };
+  const S = { words: {}, profile: freshProfile(), sync: { url: '', secret: '', srv: 0, pushedAt: 0, lastOk: 0, err: '' }, cloud: { uid: '', pushedAt: 0 }, account: { uid: '', name: '', localOnly: false } };
 
   function load() {
     try {
@@ -95,6 +95,7 @@
       S.profile = Object.assign(freshProfile(), d.profile || {});
       S.sync = Object.assign(S.sync, d.sync || {});
       S.cloud = Object.assign(S.cloud, d.cloud || {});
+      S.account = Object.assign(S.account, d.account || {});
     } catch (e) { /* first run or blocked storage */ }
   }
   let saveTimer = 0;
@@ -114,7 +115,7 @@
       let i = gi.get(g); if (i == null) { i = groups.length; gi.set(g, i); groups.push([x.course, x.lesson]); }
       const row = WCOLS.map((c) => x[c]); row.push(i); w.push(row);
     }
-    return { v: 3, groups, w, profile: S.profile, sync: S.sync, cloud: S.cloud };
+    return { v: 3, groups, w, profile: S.profile, sync: S.sync, cloud: S.cloud, account: S.account };
   }
   function unpackWords(d) {
     const out = {}; const cols = d.v === 3 ? WCOLS : WCOLS2;
@@ -947,10 +948,13 @@
       '<div class="set"><span>Theme</span>' + sel('s-theme', p.theme, [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']]) + '</div>' +
       sw('autoplay', p.autoplay, 'Play pronunciation automatically') + sw('sound', p.sound, 'Sound effects') + sw('haptics', p.haptics, 'Vibration', 'Android phones') +
       (TTS.ok || TTSCAP ? '' : '<p class="note warn">Words from the library have recorded audio. This browser can’t read your own words aloud, so they skip listening exercises.</p>') + '</section>' +
+      (FB.on ? '<h2 class="sec">Account</h2><section class="card">' + (FB.user
+        ? '<div class="set"><span>Signed in as <b>' + esc(S.account.name || 'you') + '</b></span><button class="btn small ghost danger" data-act="signout">Sign out</button></div>'
+        : '<div class="set"><span>Not signed in<small>Words stay on this device only</small></span><a class="btn small cyan" href="#account">Sign in</a></div>') + '</section>' : '') +
       (CLOUD.db ? '<h2 class="sec">Sync</h2><section class="card"><div class="sync-state ' + (CLOUD.busy ? 'busy' : CLOUD.err ? 'err' : 'ok') + '"><i></i><span>' +
-        esc(CLOUD.busy ? 'Saving to your Claude account…' : CLOUD.err ? 'Sync problem (' + CLOUD.err + '). Your words are safe on this device and will upload later.' : 'Saved to your Claude account' + (CLOUD.last ? ' · ' + ago(CLOUD.last) : '')) +
-        '</span></div><p class="dim" style="font-size:.85rem">Open Mocab on any device where you\u2019re signed in to Claude and your words and progress are there.</p></section>' : '') +
-      (CLOUD.db ? '' : '<h2 class="sec">Google Sheets sync</h2>') + '<form class="card" id="sync-form" autocomplete="off"' + (CLOUD.db ? ' hidden' : '') + '>' +
+        esc(CLOUD.busy ? 'Saving…' : CLOUD.err ? 'Sync problem (' + CLOUD.err + '). Your words are safe on this device and will upload later.' : (CLOUD.kind === 'fb' ? 'Saved to your Mocab account' : 'Saved to your Claude account') + (CLOUD.last ? ' · ' + ago(CLOUD.last) : '')) +
+        '</span></div><p class="dim" style="font-size:.85rem">' + (CLOUD.kind === 'fb' ? 'Sign in on any phone or computer and your words and progress are there.' : 'Open Mocab on any device where you\u2019re signed in to Claude and your words and progress are there.') + '</p></section>' : '') +
+      (CLOUD.db || FB.on ? '' : '<h2 class="sec">Google Sheets sync</h2>') + '<form class="card" id="sync-form" autocomplete="off"' + (CLOUD.db || FB.on ? ' hidden' : '') + '>' +
       '<div class="sync-state ' + syncCls + '"><i></i><span>' + esc(syncTxt) + '</span></div>' +
       '<label class="f">Web app link<input class="inp" id="sy-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(sy.url) + '"></label>' +
       '<label class="f">Secret key<input class="inp" id="sy-secret" type="password" placeholder="The SECRET you set in Code.gs" value="' + esc(sy.secret) + '"></label>' +
@@ -963,13 +967,16 @@
       '<h2 class="sec">Backup</h2><section class="card"><p class="dim" style="font-size:.88rem">A backup file holds every word and all your progress.</p>' +
       '<div class="row"><button class="btn" data-act="export">Export backup</button><label class="btn" for="imp-file">Import backup</label><input type="file" id="imp-file" accept="application/json,.json" class="sr"></div>' +
       '<button class="btn small ghost danger" data-act="reset">Erase everything on this device</button></section>' +
-      '<p class="dim" style="text-align:center;font-size:.78rem">Mocab · made for one learner</p>';
+      '<p class="dim" style="text-align:center;font-size:.78rem">Mocab</p>';
   }
 
   function render() {
     const view = $('#view'); if (!view) return;
     applyTheme();
     let html = '';
+    const gate = needsAccount() || VIEW.v === 'account';
+    document.body.classList.toggle('gate', gate);
+    if (gate) { view.innerHTML = vAccount(); return; }
     switch (VIEW.v) {
       case 'courses': html = vCourses(); break;
       case 'course': html = vCourse(); break;
@@ -998,7 +1005,7 @@
     const h = decodeURIComponent(location.hash.slice(1) || 'home');
     const m = h.match(/^course-(\d+)$/);
     const v = m ? 'course' : h, arg = m ? m[1] : '';
-    VIEW = { v: ['home', 'courses', 'course', 'add', 'me'].includes(v) ? v : 'home', arg: arg || '' };
+    VIEW = { v: ['home', 'courses', 'course', 'add', 'me', 'account'].includes(v) ? v : 'home', arg: arg || '' };
     if (VIEW.v !== 'add') { UI.addLesson = ''; }
     render(); window.scrollTo(0, 0);
   }
@@ -1198,10 +1205,10 @@
   // Claude account sync (when Mocab runs as a claude.ai page)
   // words live in 48 bucket documents under the viewer's private data/users/<id>/ path
   // ======================================================================
-  const CLOUD = { db: null, uid: null, ready: false, busy: false, known: new Set(), timer: 0, err: '', last: 0 };
+  const CLOUD = { db: null, uid: null, kind: '', base: '', ready: false, busy: false, known: new Set(), timer: 0, err: '', last: 0 };
   const NB = 48;
   function bucketOf(id) { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return 'b' + (h % NB); }
-  const profileRef = () => CLOUD.db.doc('data/users/' + CLOUD.uid + '/profile');
+  const profileRef = () => CLOUD.db.doc(CLOUD.base);
   const bucketsRef = () => profileRef().collection('w');
   async function cloudInit() {
     if (!window.claude || typeof window.claude.use !== 'function') return;
@@ -1211,14 +1218,18 @@
       if (!db || !user) return;
       const id = await user.id();
       if (!id) return;
-      CLOUD.db = db; CLOUD.uid = id;
-      if (S.cloud.uid !== id) S.cloud = { uid: id, pushedAt: 0 };
-      await cloudPull();
-      CLOUD.ready = true;
-      safeRender();
-      cloudPush();
+      await cloudStart('claude', db, id, 'data/users/' + id + '/profile');
     } catch (e) { CLOUD.err = (e && (e.message || e.code)) || 'unavailable'; safeRender(); }
   }
+  async function cloudStart(kind, db, id, base) {
+    CLOUD.kind = kind; CLOUD.db = db; CLOUD.uid = id; CLOUD.base = base; CLOUD.known = new Set(); CLOUD.ready = false;
+    if (S.cloud.uid !== id) S.cloud = { uid: id, pushedAt: 0 };
+    await cloudPull();
+    CLOUD.ready = true;
+    safeRender();
+    cloudPush();
+  }
+  function cloudStop() { CLOUD.ready = false; CLOUD.db = null; CLOUD.uid = null; CLOUD.kind = ''; clearTimeout(CLOUD.timer); }
   async function cloudPull() {
     const snap = await bucketsRef().get();
     let changed = 0;
@@ -1239,10 +1250,11 @@
       for (const w of Object.values(S.words)) if ((w.updated || 0) > since) (groups[bucketOf(w.id)] = groups[bucketOf(w.id)] || {})[w.id] = w;
       for (const b of Object.keys(groups)) {
         const ref = bucketsRef().doc(b);
-        if (CLOUD.known.has(b)) await ref.update({ w: groups[b] });
+        if (CLOUD.kind === 'fb') await ref.set({ w: groups[b] }, { merge: true });
+        else if (CLOUD.known.has(b)) await ref.update({ w: groups[b] });
         else { const cur = await ref.get(); if (cur.exists) { CLOUD.known.add(b); await ref.update({ w: groups[b] }); } else { await ref.set({ w: groups[b] }); CLOUD.known.add(b); } }
       }
-      if ((S.profile.updated || 0) > since) await profileRef().set({ p: S.profile });
+      if ((S.profile.updated || 0) > since) await profileRef().set(CLOUD.kind === 'fb' ? { p: JSON.parse(JSON.stringify(S.profile)), name: S.account.name || '' } : { p: S.profile });
       S.cloud.pushedAt = t0; CLOUD.last = now(); CLOUD.err = '';
       saveNow();
     } catch (e) {
@@ -1254,6 +1266,88 @@
       const dirty = Object.values(S.words).some((w) => (w.updated || 0) > S.cloud.pushedAt) || (S.profile.updated || 0) > S.cloud.pushedAt;
       if (dirty && !CLOUD.err) queueSync(2000);
     }
+  }
+
+  // ======================================================================
+  // Mocab accounts (Firebase Auth + Firestore), when firebase-config.js has a config
+  // ======================================================================
+  const FB = { on: !!window.MOCAB_FIREBASE, loaded: false, user: null, auth: null, db: null, err: '', busy: false };
+  function loadScript(src) {
+    return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = rej; document.head.appendChild(el); });
+  }
+  async function fbInit() {
+    if (!FB.on) return;
+    try {
+      const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
+      await loadScript(base + 'firebase-app-compat.js');
+      await Promise.all([loadScript(base + 'firebase-auth-compat.js'), loadScript(base + 'firebase-firestore-compat.js')]);
+      window.firebase.initializeApp(window.MOCAB_FIREBASE);
+      FB.auth = window.firebase.auth(); FB.db = window.firebase.firestore();
+      await new Promise((res) => { let first = true; FB.auth.onAuthStateChanged((u) => { onFbUser(u); if (first) { first = false; res(); } }); });
+    } catch (e) { FB.err = 'offline'; }
+    FB.loaded = true; safeRender();
+  }
+  async function onFbUser(u) {
+    FB.user = u || null;
+    if (!u) { if (CLOUD.kind === 'fb') cloudStop(); safeRender(); return; }
+    if (S.account.uid && S.account.uid !== u.uid) { S.words = {}; S.profile = freshProfile(); S.cloud = { uid: '', pushedAt: 0 }; }
+    S.account = { uid: u.uid, name: u.displayName || String(u.email || '').replace(/@users\.mocab\.app$/, ''), localOnly: false };
+    saveNow();
+    if (VIEW.v === 'account') location.hash = '#home';
+    try { await cloudStart('fb', FB.db, u.uid, 'users/' + u.uid); } catch (e) { CLOUD.err = (e && (e.code || e.message)) || 'unavailable'; safeRender(); }
+    backfillAudio();
+  }
+  const userEmail = (name) => (name.includes('@') ? name.trim() : name.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '') + '@users.mocab.app');
+  function authError(e) {
+    const c = (e && e.code) || '';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return 'Wrong username or password.';
+    if (/email-already-in-use/.test(c)) return 'That username is taken. Pick another one.';
+    if (/weak-password/.test(c)) return 'Use a password of at least 6 characters.';
+    if (/invalid-email/.test(c)) return 'Use letters and numbers for the username.';
+    if (/network/.test(c)) return 'No connection. Check your internet and try again.';
+    if (/popup-closed|cancelled-popup/.test(c)) return '';
+    if (/too-many-requests/.test(c)) return 'Too many tries. Wait a minute and try again.';
+    if (/unauthorized-domain|operation-not-allowed/.test(c)) return 'This sign-in method isn\u2019t switched on yet.';
+    return 'Something went wrong (' + c + ').';
+  }
+  function showAuthError(msg) { const el = $('#auth-err'); if (el) { el.textContent = msg; el.hidden = !msg; } }
+  async function authSubmit(create) {
+    if (!FB.auth) { showAuthError('No connection. Check your internet and try again.'); return; }
+    const name = ($('#a-user').value || '').trim(), pw = $('#a-pass').value || '';
+    if (!name || !pw) { showAuthError('Enter a username and a password.'); return; }
+    if (create && !/^[A-Za-z0-9._-]{3,30}$/.test(name) && !name.includes('@')) { showAuthError('Usernames use 3 to 30 letters, numbers, dots or dashes.'); return; }
+    FB.busy = true; showAuthError(''); $$('#auth-form button').forEach((b) => { b.disabled = true; });
+    try {
+      if (create) { const cred = await FB.auth.createUserWithEmailAndPassword(userEmail(name), pw); await cred.user.updateProfile({ displayName: name.split('@')[0] }); S.account.name = name.split('@')[0]; }
+      else await FB.auth.signInWithEmailAndPassword(userEmail(name), pw);
+      toast(create ? 'Account created. Welcome!' : 'Signed in', 'gold');
+    } catch (e) { showAuthError(authError(e)); }
+    FB.busy = false; $$('#auth-form button').forEach((b) => { b.disabled = false; });
+  }
+  async function googleSignIn() {
+    if (!FB.auth) { showAuthError('No connection. Check your internet and try again.'); return; }
+    try { await FB.auth.signInWithPopup(new window.firebase.auth.GoogleAuthProvider()); }
+    catch (e) { showAuthError(authError(e)); }
+  }
+  async function signOut() {
+    try { clearTimeout(CLOUD.timer); await cloudPush(); } catch (e) { /* words already saved earlier */ }
+    try { await FB.auth.signOut(); } catch (e) { /* ignore */ }
+    S.words = {}; S.profile = freshProfile(); S.cloud = { uid: '', pushedAt: 0 }; S.account = { uid: '', name: '', localOnly: false };
+    saveNow(); location.hash = '#home'; render(); toast('Signed out');
+  }
+  const needsAccount = () => FB.on && FB.loaded && !FB.err && !FB.user && !S.account.localOnly;
+  function vAccount() {
+    return '<section class="welcome"><div class="stack-art"><i></i><i></i><i>Aa</i></div>' +
+      '<h1>Welcome to Mocab</h1><p>Sign in so your words and progress are saved to your account and follow you to any phone or computer.</p>' +
+      '<button class="btn block" data-act="google"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.8H1.8v3A11.5 11.5 0 0 0 12 23.5z"/><path fill="#FBBC05" d="M5.6 14.1a6.9 6.9 0 0 1 0-4.3v-3H1.8a11.5 11.5 0 0 0 0 10.3z"/><path fill="#EA4335" d="M12 4.6c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 6.6 9 4.6 12 4.6z"/></svg>Continue with Google</button>' +
+      '<p class="dim" style="text-align:center;font-size:.82rem">or with a username</p>' +
+      '<form id="auth-form" autocomplete="on" style="display:flex;flex-direction:column;gap:10px">' +
+      '<input class="inp" id="a-user" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Username" maxlength="60">' +
+      '<input class="inp" id="a-pass" type="password" autocomplete="current-password" placeholder="Password (6+ characters)" maxlength="100">' +
+      '<div class="note warn" id="auth-err" hidden></div>' +
+      '<div class="row"><button class="btn primary" type="submit">Sign in</button><button class="btn" type="button" data-act="signup">Create account</button></div></form>' +
+      '<button class="btn ghost" data-act="local-only">Use without an account</button>' +
+      '<p class="dim" style="font-size:.78rem;margin:0">Without an account your words stay on this device only. Passwords for username accounts can\u2019t be recovered, so write yours down.</p></section>';
   }
 
   // ======================================================================
@@ -1368,6 +1462,10 @@
     'q-tricky': () => { const t = trickyList(); if (!t.length) { toast('No tricky words yet. Nice!'); return; } startReview(t, 'practice'); },
     sample: addSample,
     'add-pack': (el) => addPack(el.dataset.id),
+    google: googleSignIn,
+    signup: () => authSubmit(true),
+    'local-only': () => { S.account.localOnly = true; saveNow(); location.hash = '#home'; render(); },
+    signout: (el) => { if (!armed(el, 'Tap again to sign out')) return; signOut(); },
     // course
     'toggle-lesson': (el) => { const c = S.profile.courses[parseInt(VIEW.arg, 10)]; const k = c.name + '\u0000' + el.dataset.l; UI.open = UI.open === k ? null : k; render(); },
     'learn-lesson': (el) => { const c = S.profile.courses[parseInt(VIEW.arg, 10)]; startLearn(newList(c.name, el.dataset.l)); },
@@ -1438,7 +1536,8 @@
   document.addEventListener('submit', (e) => {
     e.preventDefault();
     const f = e.target;
-    if (f.id === 'add-form') addWord(f);
+    if (f.id === 'auth-form') authSubmit(false);
+    else if (f.id === 'add-form') addWord(f);
     else if (f.id === 'import-form') importWords();
     else if (f.id === 'edit-form') saveEdit(f);
     else if (f.id === 'typeform') checkTyped();
@@ -1509,6 +1608,7 @@
   queueSync(800);
   ttsInit();
   cloudInit().then(backfillAudio);
+  fbInit();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|claudeusercontent/.test(location.hostname)) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => { /* offline support unavailable */ }); });
   }

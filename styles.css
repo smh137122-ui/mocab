@@ -419,3 +419,4 @@ body.in-session #toasts { top: calc(env(safe-area-inset-top, 0px) + 66px); }
 .libcard .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .libcard .lt b { font: 800 1rem/1.25 var(--f-display); }
 .libcard .lt span { font-size: .8rem; color: var(--dim); }
+body.gate .tabbar { display: none; }

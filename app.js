@@ -64,6 +64,11 @@
     bolt: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
     target: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm0 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg>',
     lock: '<svg viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z"/></svg>',
+    pen: '<svg viewBox="0 0 24 24"><path d="M4 16.5V20h3.5L18 9.5 14.5 6zM20.7 6.8a1 1 0 0 0 0-1.4l-2.1-2.1a1 1 0 0 0-1.4 0l-1.6 1.6 3.5 3.5z"/></svg>',
+    trophy: '<svg viewBox="0 0 24 24"><path d="M7 3h10v2h4v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A5 5 0 0 1 7.6 13 5 5 0 0 1 3 8V5h4zm10 4v4a3 3 0 0 0 2-3V7zM5 7v1a3 3 0 0 0 2 3V7z"/></svg>',
+    star: '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>',
+    cal: '<svg viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h3v17H4V4h3zm11 7H6v10h12zM8 11h3v3H8z"/></svg>',
+    share: '<svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor"><path d="M18 16a3 3 0 0 0-2.2 1l-7-3.6a3 3 0 0 0 0-1.8l7-3.6A3 3 0 1 0 15 6l-7 3.6a3 3 0 1 0 0 4.8l7 3.6A3 3 0 1 0 18 16z"/></svg>',
   };
   const LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="12" width="36" height="44" rx="9" fill="#4D74FF" transform="rotate(-12 28 34)"/><rect x="18" y="10" width="36" height="44" rx="9" fill="#FF6B3D" transform="rotate(8 36 32)"/><rect x="14" y="10" width="36" height="44" rx="9" fill="#FBFCFD"/><path d="M22 42V22h4.6l5.4 9 5.4-9H42v20h-4.4V30.2L32 39l-5.6-8.8V42z" fill="#1C2335"/><circle cx="46" cy="16" r="5" fill="#3EF2E0"/></svg>';
 
@@ -79,7 +84,7 @@
   const DEFAULT_PROFILE = {
     xp: 0, streak: 0, best: 0, lastDay: '', freezes: 0, daily: {}, goal: 150, newPerDay: 10,
     newDay: '', newCount: 0, sound: true, haptics: true, autoplay: true, accent: 'en-US', input: 'auto',
-    theme: 'system', focus: MY, badges: {}, maxCombo: 0, speedBest: 0,
+    theme: 'system', focus: MY, badges: {}, maxCombo: 0, speedBest: 0, name: '', avatar: 0, since: 0,
     courses: [{ name: MY, color: 'orange' }, { name: 'American English File', color: 'blue' }],
     updated: 0,
   };
@@ -922,6 +927,126 @@
       '<h2 class="sec">Added today <small class="num">' + plural(todayWords.length, 'word') + '</small></h2>' +
       (todayWords.length ? '<div class="card" style="padding:4px 14px"><div class="wlist">' + todayWords.slice(0, 30).map(wordRow).join('') + '</div></div>' : '<p class="dim" style="margin:0">Words you add today show up here.</p>');
   }
+  // ---------------- profile
+  const AVATARS = [['#FF4FA3', '#FF6B3D'], ['#4D74FF', '#9B7BFF'], ['#3EF2E0', '#4D74FF'], ['#FFC93C', '#FF6B3D'], ['#9B7BFF', '#FF4FA3'], ['#3EE08F', '#2FB8A8'], ['#FF5470', '#FFC93C'], ['#2B3A67', '#4D74FF']];
+  const RANKS = [[1, 'First steps'], [3, 'Word explorer'], [5, 'Vocab climber'], [8, 'Word collector'], [12, 'Wordsmith'], [16, 'Lexicon hunter'], [20, 'Vocabulary master'], [30, 'Living dictionary']];
+  const rankOf = (lv) => RANKS.filter((r) => lv >= r[0]).pop()[1];
+  const displayName = () => S.profile.name || S.account.name || 'Learner';
+  const initials = (n) => String(n).trim().split(/\s+/).slice(0, 2).map((x) => Array.from(x)[0] || '').join('').toUpperCase() || 'M';
+  const avatarColors = () => AVATARS[(S.profile.avatar || 0) % AVATARS.length];
+  function sinceDate() {
+    let t = S.profile.since || 0;
+    for (const w of Object.values(S.words)) if (w.created && (!t || w.created < t)) t = w.created;
+    return t || now();
+  }
+  function stageCounts() {
+    const c = [0, 0, 0, 0, 0, 0];
+    for (const w of dedupe(live())) c[Math.min(5, w.stage)] += 1;
+    return c;
+  }
+  function heatCells(weeks) {
+    const p = S.profile, today = startOfDay(); const dow = new Date(today).getDay();
+    const start = addDays(today, -(weeks * 7 - 1) - (6 - dow));
+    const cells = [];
+    for (let i = 0; i < weeks * 7; i++) {
+      const t = addDays(start, i); const v = p.daily[dayKey(t)] || 0;
+      const lvl = t > today ? -1 : v <= 0 ? 0 : v < p.goal / 2 ? 1 : v < p.goal ? 2 : v < p.goal * 2 ? 3 : 4;
+      cells.push({ t, v, lvl });
+    }
+    return cells;
+  }
+  function profileHTML() {
+    const p = S.profile, lv = levelOf(p.xp), a = levelStart(lv), b = levelStart(lv + 1), frac = (p.xp - a) / (b - a);
+    const ws = live(); const seen = ws.reduce((s2, w) => s2 + w.seen, 0), corr = ws.reduce((s2, w) => s2 + w.correct, 0);
+    const col = avatarColors(), C = 339.3;
+    const active = Object.values(p.daily).filter((v) => v > 0).length;
+    const cells = heatCells(18);
+    const week = []; for (let i = 6; i >= 0; i--) { const t = addDays(now(), -i); week.push({ l: 'SMTWTFS'[new Date(t).getDay()], v: p.daily[dayKey(t)] || 0, today: i === 0 }); }
+    const wmax = Math.max(p.goal, ...week.map((d) => d.v));
+    const sc = stageCounts(), total = sc.reduce((x, y) => x + y, 0) || 1;
+    const SN = ['New', 'Seen', 'Learning', 'Familiar', 'Strong', 'Mastered'];
+    const tile = (icon, cls, val, label) => '<div class="ptile ' + cls + '">' + icon + '<b class="num">' + val + '</b><span>' + label + '</span></div>';
+    const since = new Date(sinceDate()).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    return '<section class="phero" style="--a1:' + col[0] + ';--a2:' + col[1] + '">' +
+      '<button class="icon-btn pedit" data-act="edit-profile" aria-label="Edit profile">' + I.pen + '</button>' +
+      '<div class="avwrap"><svg class="lvring" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + col[0] + '"/><stop offset="1" stop-color="' + col[1] + '"/></linearGradient></defs>' +
+      '<circle cx="60" cy="60" r="54" class="trk"/><circle cx="60" cy="60" r="54" class="prg" stroke="url(#lvg)" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - frac)).toFixed(1) + '"/></svg>' +
+      '<div class="av">' + esc(initials(displayName())) + '</div><span class="lvchip num">Lv ' + lv + '</span></div>' +
+      '<h1 class="pname">' + esc(displayName()) + '</h1><div class="prank">' + esc(rankOf(lv)) + '</div>' +
+      '<div class="pxp num"><b>' + fmt(p.xp) + '</b> XP · ' + fmt(b - p.xp) + ' to level ' + (lv + 1) + '</div>' +
+      '<div class="psince">Learning since ' + esc(since) + '</div></section>' +
+      '<section class="ptiles">' +
+      tile(I.flame, 't-fire', streakNow(), 'day streak') + tile(I.trophy, 't-gold', p.best, 'best streak') + tile(I.sprout, 't-pink', learnedCount(), 'words learned') +
+      tile(I.star, 't-sun', masteredCount(), 'mastered') + tile(I.target, 't-cyan', (seen ? Math.round((corr / seen) * 100) : 0) + '%', 'accuracy') + tile(I.cal, 't-violet', active, 'days active') + '</section>' +
+      '<section class="pcard"><h2 class="sec">Activity <small class="num">' + cells.filter((c) => c.lvl > 0).length + ' active days · last 18 weeks</small></h2>' +
+      '<div class="heat" role="img" aria-label="Daily activity for the last 18 weeks">' + cells.map((c) => '<i class="h' + c.lvl + '" title="' + esc(new Date(c.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ': ' + c.v + ' XP') + '"></i>').join('') + '</div>' +
+      '<div class="heatleg"><span>Less</span><i class="h0"></i><i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><span>More</span></div></section>' +
+      '<section class="pcard"><h2 class="sec">This week <small class="num">' + fmt(week.reduce((x, d) => x + d.v, 0)) + ' XP</small></h2><div class="wbars">' +
+      '<span class="goalline" style="bottom:' + Math.round((p.goal / wmax) * 100) + '%"><em>goal</em></span>' +
+      week.map((d) => '<div class="wb' + (d.today ? ' today' : '') + (d.v >= p.goal ? ' hit' : '') + '"><i style="height:' + Math.max(2, Math.round((d.v / wmax) * 100)) + '%"></i><span>' + d.l + '</span></div>').join('') + '</div></section>' +
+      '<section class="pcard"><h2 class="sec">Memory strength <small class="num">' + fmt(sc.reduce((x, y) => x + y, 0)) + ' words</small></h2>' +
+      '<div class="mstack">' + sc.map((n, i) => n ? '<i class="s' + i + '" style="flex:' + n + '" title="' + SN[i] + ': ' + n + '"></i>' : '').join('') + '</div>' +
+      '<div class="mleg">' + sc.map((n, i) => '<span><i class="s' + i + '"></i>' + SN[i] + ' <b class="num">' + n + '</b></span>').join('') + '</div></section>' +
+      '<button class="btn primary block" data-act="share-card">' + I.share + 'Share my progress</button>';
+  }
+  function openProfileEdit() {
+    const sh = $('#sheet'); const cur = S.profile.avatar || 0;
+    sh.innerHTML = '<div class="sheet-bg" data-act="sheet-close"></div><form class="sheet" id="profile-form" autocomplete="off"><div class="grab"></div>' +
+      '<h3 style="font-size:1.2rem">Edit profile</h3>' +
+      '<label class="f">Display name<input class="inp" id="pf-name" maxlength="24" value="' + esc(displayName()) + '"></label>' +
+      '<div class="f" style="font-size:.82rem;font-weight:600;color:var(--dim)">Avatar colour</div>' +
+      '<div class="avpick" role="radiogroup">' + AVATARS.map((c, i) => '<button type="button" role="radio" aria-checked="' + (i === cur) + '" class="avopt' + (i === cur ? ' on' : '') + '" data-act="pick-av" data-i="' + i + '" style="background:linear-gradient(135deg,' + c[0] + ',' + c[1] + ')" aria-label="Colour ' + (i + 1) + '">' + esc(initials(displayName())) + '</button>').join('') + '</div>' +
+      '<div class="row"><button type="button" class="btn" data-act="sheet-close">Cancel</button><button class="btn primary" type="submit">Save</button></div></form>';
+    sh.hidden = false; sh.dataset.av = String(cur);
+  }
+  function saveProfileEdit() {
+    const name = ($('#pf-name').value || '').trim().slice(0, 24);
+    S.profile.name = name; S.profile.avatar = Number($('#sheet').dataset.av || 0);
+    if (FB.user && name) { S.account.name = name; FB.user.updateProfile({ displayName: name }).catch(() => {}); }
+    touchProfile(); closeSheet(); render(); toast('Profile saved');
+  }
+  async function shareCard() {
+    try { await document.fonts.ready; } catch (e) { /* fonts optional */ }
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d'); const col = avatarColors(); const p = S.profile, lv = levelOf(p.xp);
+    g.fillStyle = '#0D0B1E'; g.fillRect(0, 0, W, H);
+    let rg = g.createRadialGradient(W * 0.2, 0, 50, W * 0.2, 0, 900); rg.addColorStop(0, col[0] + 'AA'); rg.addColorStop(1, 'rgba(13,11,30,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    rg = g.createRadialGradient(W, H * 0.55, 50, W, H * 0.55, 800); rg.addColorStop(0, col[1] + '66'); rg.addColorStop(1, 'rgba(13,11,30,0)'); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    const disp = '"Bricolage Grotesque", Inter, sans-serif', body = 'Inter, sans-serif';
+    g.fillStyle = '#F2EFFF'; g.font = '800 54px ' + disp; g.fillText('Mocab', 80, 120);
+    // avatar
+    const ag = g.createLinearGradient(80, 200, 300, 420); ag.addColorStop(0, col[0]); ag.addColorStop(1, col[1]);
+    g.fillStyle = ag; g.beginPath(); g.arc(190, 310, 110, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = '800 92px ' + disp; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(initials(displayName()), 190, 316);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#F2EFFF'; g.font = '800 72px ' + disp; g.fillText(displayName().slice(0, 18), 340, 300);
+    g.fillStyle = col[0]; g.font = '700 40px ' + body; g.fillText(rankOf(lv) + ' · Level ' + lv, 340, 362);
+    // stats
+    const stats = [[String(streakNow()), 'day streak', '#FF6B3D'], [String(learnedCount()), 'words learned', '#FF4FA3'], [String(masteredCount()), 'mastered', '#FFC93C'], [fmt(p.xp), 'total XP', '#3EF2E0']];
+    stats.forEach((st, i) => {
+      const x = 80 + (i % 2) * 470, y = 460 + Math.floor(i / 2) * 235;
+      g.fillStyle = 'rgba(255,255,255,0.06)'; roundRect(g, x, y, 450, 210, 36); g.fill();
+      g.fillStyle = st[2]; g.font = '800 110px ' + disp; g.fillText(st[0], x + 40, y + 128);
+      g.fillStyle = '#A39BD3'; g.font = '600 36px ' + body; g.fillText(st[1], x + 44, y + 182);
+    });
+    // heatmap (last 10 weeks)
+    const cells = heatCells(10); const hx = 80, hy = 990;
+    g.fillStyle = '#A39BD3'; g.font = '600 32px ' + body; g.fillText('Last 10 weeks · ' + cells.filter((x) => x.lvl > 0).length + ' active days', hx, hy - 22);
+    const shades = ['rgba(255,255,255,0.07)', col[0] + '55', col[0] + '99', col[0] + 'CC', col[0]];
+    const sq = 34, sg = 7;
+    cells.forEach((cl, i) => { if (cl.lvl < 0) return; const x = hx + Math.floor(i / 7) * (sq + sg), y = hy + (i % 7) * (sq + sg); g.fillStyle = shades[Math.max(0, cl.lvl)]; roundRect(g, x, y, sq, sq, 5); g.fill(); });
+    g.fillStyle = '#6E66A0'; g.font = '500 30px ' + body; g.textAlign = 'right'; g.fillText(location.host + location.pathname.replace(/index\.html$/, ''), W - 80, H - 70);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    if (!blob) { toast('Could not make the image'); return; }
+    const file = new File([blob], 'mocab-progress.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'My Mocab progress' }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a2 = document.createElement('a'); a2.href = URL.createObjectURL(blob); a2.download = 'mocab-progress.png'; document.body.appendChild(a2); a2.click();
+    setTimeout(() => { URL.revokeObjectURL(a2.href); a2.remove(); }, 1000); toast('Image saved');
+  }
+  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
   function vMe() {
     const p = S.profile; const lv = levelOf(p.xp); const a = levelStart(lv), b = levelStart(lv + 1);
     const ws = live(); const seen = ws.reduce((s, w) => s + w.seen, 0), corr = ws.reduce((s, w) => s + w.correct, 0);
@@ -929,15 +1054,7 @@
     const syncTxt = SYNCING ? 'Syncing…' : sy.err ? 'Sync problem: ' + sy.err : sy.lastOk ? 'Synced ' + ago(sy.lastOk) : sy.url ? 'Not synced yet' : 'Not connected. Words stay on this device only.';
     const sel = (id, val, opts) => '<select class="inp" id="' + id + '">' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>';
     const sw = (id, on, label, sub) => '<div class="set"><span>' + label + (sub ? '<small>' + sub + '</small>' : '') + '</span><button class="switch" role="switch" aria-checked="' + !!on + '" data-act="switch" data-k="' + id + '" aria-label="' + esc(label) + '"></button></div>';
-    return '<h1 style="font-size:1.7rem">You</h1>' +
-      '<section class="lvcard"><span>Level</span><span class="big num">' + lv + '</span><span class="bar"><i style="width:' + Math.round(((p.xp - a) / (b - a)) * 100) + '%"></i></span>' +
-      '<span class="meta"><span>' + fmt(p.xp) + ' XP</span><span>' + fmt(b - p.xp) + ' XP to level ' + (lv + 1) + '</span></span></section>' +
-      '<section class="stats-g"><div class="stat"><b class="num">' + learnedCount() + '</b><span>words learned</span></div>' +
-      '<div class="stat"><b class="num">' + masteredCount() + '</b><span>mastered</span></div>' +
-      '<div class="stat"><b class="num">' + (seen ? Math.round((corr / seen) * 100) : 0) + '%</b><span>accuracy</span></div>' +
-      '<div class="stat"><b class="num">' + streakNow() + '</b><span>day streak</span></div>' +
-      '<div class="stat"><b class="num">' + p.best + '</b><span>best streak</span></div>' +
-      '<div class="stat"><b class="num">' + p.freezes + '</b><span>streak freezes</span></div></section>' +
+    return profileHTML() +
       '<h2 class="sec">Badges <small class="num">' + Object.keys(p.badges).length + ' / ' + BADGES.length + '</small></h2>' +
       '<section class="badges">' + BADGES.map((bd) => '<div class="badge' + (p.badges[bd.id] ? ' on' : '') + '" style="--bc:' + bd.c + '"><span class="md">' + esc(bd.g) + '</span><b>' + esc(bd.name) + '</b><span>' + esc(bd.desc) + '</span></div>').join('') + '</section>' +
       '<h2 class="sec">Settings</h2><section class="card">' +
@@ -1463,6 +1580,9 @@
     sample: addSample,
     'add-pack': (el) => addPack(el.dataset.id),
     google: googleSignIn,
+    'edit-profile': openProfileEdit,
+    'pick-av': (el) => { $('#sheet').dataset.av = el.dataset.i; $$('.avopt').forEach((b) => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); },
+    'share-card': shareCard,
     signup: () => authSubmit(true),
     'local-only': () => { S.account.localOnly = true; saveNow(); location.hash = '#home'; render(); },
     signout: (el) => { if (!armed(el, 'Tap again to sign out')) return; signOut(); },
@@ -1537,6 +1657,7 @@
     e.preventDefault();
     const f = e.target;
     if (f.id === 'auth-form') authSubmit(false);
+    else if (f.id === 'profile-form') saveProfileEdit();
     else if (f.id === 'add-form') addWord(f);
     else if (f.id === 'import-form') importWords();
     else if (f.id === 'edit-form') saveEdit(f);
